@@ -1,4 +1,4 @@
-# Lints and tests on Linux and macOS, with the real system keychain.
+# Lints and tests on Linux, with the real system keychain. macOS is in ci-macos.yml.
 name: CI
 
 on:
@@ -18,12 +18,8 @@ env:
 
 jobs:
   check:
-    name: Check (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    name: Check (ubuntu-24.04)
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,18 +31,7 @@ jobs:
           rustup default "$RUST_VERSION"
       - name: Dependencies, lints, tests
         run: scripts/check.sh
-      - name: Real keychain (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          # A throwaway keychain, so the test never waits for a password.
-          security create-keychain -p ci adf-ci.keychain
-          security set-keychain-settings adf-ci.keychain
-          security unlock-keychain -p ci adf-ci.keychain
-          security list-keychains -d user -s adf-ci.keychain
-          security default-keychain -d user -s adf-ci.keychain
-          cargo test --locked -p adf-cli --bin adf -- --ignored real_keychain
-      - name: Real keychain (Linux)
-        if: runner.os == 'Linux'
+      - name: Real keychain
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends libsecret-tools gnome-keyring dbus

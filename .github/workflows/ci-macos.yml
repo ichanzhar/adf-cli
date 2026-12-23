@@ -1,0 +1,59 @@
+name: CI macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.97.0"
+
+jobs:
+  check:
+    name: Check (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy --no-self-update
+          rustup default "$RUST_VERSION"
+      - name: Dependencies, lints, tests
+        run: scripts/check.sh
+      - name: Real keychain
+        run: |
+          security create-keychain -p ci adf-ci.keychain
+          security set-keychain-settings adf-ci.keychain
+          security unlock-keychain -p ci adf-ci.keychain
+          security list-keychains -d user -s adf-ci.keychain
+          security default-keychain -d user -s adf-ci.keychain
+          cargo test --locked -p adf-cli --bin adf -- --ignored real_keychain
+
+  watchdog:
+    name: Cancel if no macOS runner in 15 minutes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Wait for the macOS job to start
+        run: |
+          for _ in $(seq 30); do
+            sleep 30
+            s="$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.name == "Check (macos-15)") | .status' || true)"
+            case "$s" in in_progress|completed) exit 0 ;; esac
+          done
+          gh run cancel "$GITHUB_RUN_ID" || echo "::warning::could not cancel the run"
