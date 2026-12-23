@@ -1,10 +1,13 @@
 # Push a tag like v0.1.0 to build binaries and prepare a draft release.
 # Nothing is public until you press "Publish" on GitHub.
+# A pull request that changes this file only tries the builds.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: [.github/workflows/release.yml]
 
 permissions:
   contents: read
@@ -22,6 +25,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: The tag matches the version and is on main
+        if: github.ref_type == 'tag'
         run: |
           v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)"
           if [ "$GITHUB_REF_NAME" != "v$v" ]; then
@@ -61,10 +65,9 @@ jobs:
       - name: Pack
         run: |
           bin="target/$TARGET/release/adf"
-          "$bin" version
-          test "$("$bin" version)" = "adf ${GITHUB_REF_NAME#v}"
+          v="$("$bin" version | sed 's/^adf //')"
           if grep -aq ADF_TEST_ "$bin"; then echo "::error::this is a test build"; exit 1; fi
-          dir="adf-$GITHUB_REF_NAME-$NAME"
+          dir="adf-v$v-$NAME"
           mkdir "$dir" && cp "$bin" README.md "$dir/"
           tar -czf "$dir.tar.gz" "$dir"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -75,6 +78,7 @@ jobs:
           retention-days: 5
 
   publish:
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
