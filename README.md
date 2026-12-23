@@ -161,7 +161,7 @@ What is not:
 
 - **CI**: every push and pull request. Lints and tests on Linux and macOS (Intel), with a real keychain, and a build with the oldest supported Rust.
 - **Audit**: weekly and when dependencies change. Vulnerabilities, licenses, crate sources.
-- **Release**: change `version` in `Cargo.toml`, merge, then `git tag v0.2.0 && git push origin v0.2.0`. It builds four binaries with checksums and signed build records, and prepares a draft release for you to publish.
+- **Release**: change `version` in `Cargo.toml`, merge, then `git tag v0.2.0 && git push origin v0.2.0`. It builds four binaries with checksums and signed build records, and prepares a draft release for you to publish. When GitHub has no free runner for a build, `release-retry.yml` starts the missing builds again, up to 5 times.
 - **Dependabot**: suggests updates that are at least two weeks old. CI stays red until you approve the new list with `scripts/check-deps.sh --accept`.
 
 Workflows use only GitHub's own actions, pinned to exact commits.
