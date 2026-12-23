@@ -1,0 +1,17 @@
+# Suggests updates once a version is two weeks old. Security fixes come at once.
+# A crate update fails CI until you review it and run:
+#   scripts/check-deps.sh --accept
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
