@@ -12,10 +12,12 @@ Read, search and write Jira and Confluence Cloud from the terminal. Made for Cla
 From a release, once there is one (use `gh`: macOS blocks unsigned files downloaded with a browser):
 
 ```
-gh release download --repo ichanzhar/adf-cli --pattern '*macos-arm64*'
+gh release download --repo ichanzhar/adf-cli --pattern '*linux-x64*'   # or linux-arm64, macos-x64
 gh attestation verify adf-*.tar.gz --repo ichanzhar/adf-cli   # built by this repo's workflow?
 tar -xzf adf-*.tar.gz && install -m 755 adf-*/adf ~/.local/bin/
 ```
+
+There is no release for Apple Silicon Macs, because GitHub rarely has a free runner for it. Build from source there.
 
 From source, you need Rust 1.85 or newer and a C compiler (Xcode command line tools or gcc).
 
@@ -159,9 +161,9 @@ What is not:
 
 ## Pipelines
 
-- **CI**: every push and pull request. Lints and tests on Linux and macOS, with a real keychain, and a build with the oldest supported Rust.
+- **CI**: every push and pull request. Lints and tests on Linux and macOS (Intel), with a real keychain, and a build with the oldest supported Rust.
 - **Audit**: weekly and when dependencies change. Vulnerabilities, licenses, crate sources.
-- **Release**: change `version` in `Cargo.toml`, merge, then `git tag v0.2.0 && git push origin v0.2.0`. It builds four binaries with checksums and signed build records, and prepares a draft release for you to publish.
+- **Release**: change `version` in `Cargo.toml`, merge, then `git tag v0.2.0 && git push origin v0.2.0`. It builds three binaries (Linux x64 and arm64, macOS x64) with checksums and signed build records, and prepares a draft release for you to publish.
 - **Dependabot**: suggests updates that are at least two weeks old. CI stays red until you approve the new list with `scripts/check-deps.sh --accept`.
 
 Workflows use only GitHub's own actions, pinned to exact commits.
