@@ -77,4 +77,5 @@ A mention needs an account id: `@[Ann Lee](account-id)`. Copy one from an editab
 
 - "adf is locked", "not set up", or a message about the system keychain: ask the user to run the command it names in their own terminal. Never ask them for a token or passphrase, and never run `adf configure`, `adf auth` or `adf unlock` yourself. Never read the key from the system keychain.
 - "read-only for this app": the user chose that. Say so; do not look for another way to write.
+- Exit code 6: Atlassian's rate limit. The message says how long to wait, and `adf` sends nothing to that app before then. Do not repeat the command earlier. Tell the user, or go on with other work. A write was not saved: run it again after the wait.
 - "not found, or this account cannot see it": check the key with the user.

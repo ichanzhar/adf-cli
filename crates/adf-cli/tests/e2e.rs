@@ -472,6 +472,83 @@ fn network_trouble() {
     assert!(e.contains("Issue does not exist") && !e.contains('\u{1b}'), "{e:?}");
 }
 
+/// A Jira that answers the first request with 429 and these headers.
+fn limited(name: &str, heads: &[(&'static str, &str)]) -> World {
+    let heads: Vec<_> = heads.iter().map(|(k, v)| (*k, v.to_string())).collect();
+    let page = json!({"id": "1", "title": "T", "version": {"number": 1}, "body": {"atlas_doc_format": {"value": doc(vec![]).to_string()}}});
+    let comment = json!({"id": "1", "author": {"displayName": "A"}, "created": "", "body": doc(vec![])});
+    let w = world(
+        name,
+        &["jira_read", "jira_write", "confluence_read"],
+        Box::new(move |r, n| match n {
+            1 => (429, heads.clone(), String::new()),
+            _ if r.path.contains("/wiki/") => ok(page.clone()),
+            _ => ok(comment.clone()),
+        }),
+    );
+    w.write("n.md", "hi");
+    w
+}
+
+const READ: [&str; 4] = ["read", "comment", "PAY-1", "1"];
+const WRITE: [&str; 5] = ["write", "comment", "PAY-1", "--file", "n.md"];
+
+#[test]
+fn rate_limit_blocks_later_commands() {
+    let w = limited("limit", &[("retry-after", "1800")]);
+    assert!(w.bad(&READ, 6).contains("try again in 1800 s"));
+    for args in [&READ[..], &WRITE[..]] {
+        let e = w.bad(args, 6);
+        assert!(e.contains("rate limit of Jira until ") && e.contains("nothing was sent"), "{e}");
+    }
+    assert_eq!(w.log.lock().unwrap().len(), 1, "a blocked command must not reach the network");
+    assert!(w.good(&["status"]).contains("Jira: rate limit until "));
+    let mode = std::fs::metadata(w.home.join(".adf/blocked.jira")).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+
+    // Confluence and other sites have their own limits.
+    w.good(&["read", "page", "1"]);
+    let saved = w.read(".adf/blocked.jira");
+    w.write(".adf/blocked.jira", &saved.replace(SITE, "other.atlassian.net"));
+    w.good(&READ);
+    // Over, too far away to be true, or damaged: all ignored.
+    for s in [format!("1000 {SITE}"), format!("99999999999999 {SITE}"), "x".into()] {
+        w.write(".adf/blocked.jira", &s);
+        w.good(&READ);
+    }
+}
+
+#[test]
+fn rate_limit_with_a_reset_time_only() {
+    // More than a day away, so the block is cut to a day.
+    let w = limited("reset", &[("x-ratelimit-reset", "2999-01-01T00:00:00Z")]);
+    w.bad(&READ, 6);
+    assert!(w.bad(&READ, 6).contains("nothing was sent"));
+    assert_eq!(w.log.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn short_rate_limit() {
+    // A write fails and is not repeated. The next read waits for the time.
+    let w = limited("short", &[("retry-after", "3")]);
+    let start = std::time::Instant::now();
+    w.bad(&WRITE, 6);
+    assert!(w.bad(&WRITE, 6).contains("nothing was sent"), "a write does not wait");
+    assert_eq!(w.sent("POST").len(), 1);
+    w.good(&READ);
+    assert!(start.elapsed().as_secs_f32() >= 3.0, "read too early: {:?}", start.elapsed());
+}
+
+#[test]
+fn write_limit_of_one_issue_keeps_reading() {
+    let w = limited("issue-limit", &[("retry-after", "600"), ("ratelimit-reason", "jira-per-issue-on-write")]);
+    w.bad(&WRITE, 6);
+    w.good(&READ);
+    assert!(w.bad(&WRITE, 6).contains("nothing was sent"));
+    assert_eq!(w.sent("POST").len(), 1);
+    assert!(w.good(&["status"]).contains("Jira, write: rate limit until "));
+}
+
 #[test]
 fn rules_test_long_pages_and_setup() {
     let w = world(

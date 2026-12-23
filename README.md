@@ -67,6 +67,15 @@ adf write page 123456 --file page.md --dry-run
 adf write comment PAY-12 --file note.md
 ```
 
+## Rate limits
+
+When Atlassian answers "too many requests", `adf` respects the time it reports (`Retry-After`, or else `X-RateLimit-Reset`):
+
+- A read waits up to 30 seconds and tries again. With a longer wait it fails with exit code 6 and says when to come back.
+- A write never waits and is never repeated. It fails with exit code 6.
+- The time is saved in `~/.adf/blocked.*`, so later commands send nothing to that app before it. `adf status` shows it. Jira and Confluence are blocked separately, and a limit on writes to one issue blocks only Jira writes.
+- A block lasts a day at most. To end one early, delete the file.
+
 ## Reading rules
 
 In `~/.adf/config.json`. The first rule that matches wins.
