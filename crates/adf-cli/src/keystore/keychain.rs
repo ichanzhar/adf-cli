@@ -15,7 +15,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
-const SERVICE: &str = "adf-cli";
+// Tests must never touch the key of an installed adf.
+const SERVICE: &str = if cfg!(test) { "adf-cli-test" } else { "adf-cli" };
 const ACCOUNT: &str = "token-encryption-key";
 const LIMIT: Duration = Duration::from_secs(60);
 
@@ -146,5 +147,24 @@ pub fn forget() -> Res<()> {
         Ok(())
     } else {
         Err(Fail { code: Code::Auth, msg: format!("the system keychain refused to delete the old key: {}", a.err) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Needs an unlocked keychain, so it runs only on request (CI does):
+    /// cargo test -p adf-cli --bin adf -- --ignored real_keychain
+    #[test]
+    #[ignore = "uses the real system keychain"]
+    fn real_keychain() {
+        let first = create().map_err(|e| e.msg).unwrap();
+        assert!(load().is_ok_and(|k| k == first));
+        let second = create().map_err(|e| e.msg).unwrap();
+        assert!(first != second && load().is_ok_and(|k| k == second), "a new key replaces the old one");
+        forget().map_err(|e| e.msg).unwrap();
+        assert!(load().unwrap_err().msg.contains("not in the system keychain"));
+        forget().map_err(|e| e.msg).expect("deleting twice is fine");
     }
 }
