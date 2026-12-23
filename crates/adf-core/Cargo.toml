@@ -1,0 +1,11 @@
+[package]
+name = "adf-core"
+description = "ADF parser, reading rules and Markdown in both directions. No network, no secrets."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = "1"

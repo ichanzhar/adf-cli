@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": ["Bash(adf read *)", "Bash(adf rules *)", "Bash(adf convert *)", "Bash(adf status)", "Bash(adf help)"],
+    "ask": ["Bash(adf write *)"],
+    "deny": ["Bash(adf configure *)", "Bash(adf auth *)", "Bash(adf unlock *)", "Bash(adf logout *)"]
+  }
+}
