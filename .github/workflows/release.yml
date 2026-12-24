@@ -37,6 +37,8 @@ jobs:
   build:
     needs: verify
     strategy:
+      # A missing runner for one system must not stop the other builds.
+      fail-fast: false
       matrix:
         include:
           # The oldest Ubuntu runner, so the binary works on older systems too.

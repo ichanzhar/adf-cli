@@ -58,6 +58,24 @@ fn read_json(p: &Path) -> Res<Map<String, Value>> {
     }
 }
 
+/// Save a file in `~/.adf` that only the user can read. It is written under a
+/// new name and renamed, so a crash never leaves half a file.
+pub fn replace(name: &str, body: &str) -> Res<()> {
+    let d = dir()?;
+    if !d.exists() {
+        fs::DirBuilder::new().mode(0o700).create(&d)?;
+    }
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o700))?;
+    let tmp = d.join(format!("{name}.{}.tmp", vault::random_hex()));
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+    let done = f.write_all(body.as_bytes()).and_then(|()| f.sync_all());
+    if let Err(e) = done.and_then(|()| fs::rename(&tmp, d.join(name))) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
 impl Config {
     pub fn load() -> Res<Config> {
         let p = path()?;
@@ -87,22 +105,9 @@ impl Config {
         Ok(())
     }
 
-    /// Write to a new file and rename it, so a crash never leaves half a file.
     pub fn save(&self) -> Res<()> {
-        let d = dir()?;
-        if !d.exists() {
-            fs::DirBuilder::new().mode(0o700).create(&d)?;
-        }
-        fs::set_permissions(&d, fs::Permissions::from_mode(0o700))?;
-        let tmp = d.join(format!("config.{}.tmp", vault::random_hex()));
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
         let body = serde_json::to_string_pretty(&Value::Object(self.0.clone())).unwrap_or_default();
-        let done = f.write_all(body.as_bytes()).and_then(|()| f.write_all(b"\n")).and_then(|()| f.sync_all());
-        if let Err(e) = done.and_then(|()| fs::rename(&tmp, path().unwrap_or_default())) {
-            let _ = fs::remove_file(&tmp);
-            return Err(e.into());
-        }
-        Ok(())
+        replace("config.json", &format!("{body}\n"))
     }
 
     pub fn text(&self, k: &str) -> &str {

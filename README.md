@@ -67,6 +67,15 @@ adf write page 123456 --file page.md --dry-run
 adf write comment PAY-12 --file note.md
 ```
 
+## Rate limits
+
+When Atlassian answers "too many requests", `adf` respects the time it reports (`Retry-After`, or else `X-RateLimit-Reset`):
+
+- A read waits up to 30 seconds and tries again. With a longer wait it fails with exit code 6 and says when to come back.
+- A write never waits and is never repeated. It fails with exit code 6.
+- The time is saved in `~/.adf/blocked.*`, so later commands send nothing to that app before it. `adf status` shows it. Jira and Confluence are blocked separately, and a limit on writes to one issue blocks only Jira writes.
+- A block lasts a day at most. To end one early, delete the file.
+
 ## Reading rules
 
 In `~/.adf/config.json`. The first rule that matches wins.
@@ -150,9 +159,9 @@ What is not:
 
 ## Pipelines
 
-- **CI**: every push and pull request. Lints and tests on Linux and macOS, with a real keychain, and a build with the oldest supported Rust.
+- **CI**: every push and pull request. Lints and tests on Linux and macOS (Intel), with a real keychain, and a build with the oldest supported Rust.
 - **Audit**: weekly and when dependencies change. Vulnerabilities, licenses, crate sources.
-- **Release**: change `version` in `Cargo.toml`, merge, then `git tag v0.2.0 && git push origin v0.2.0`. It builds four binaries with checksums and signed build records, and prepares a draft release for you to publish.
+- **Release**: change `version` in `Cargo.toml`, merge, then `git tag v0.2.0 && git push origin v0.2.0`. It builds four binaries with checksums and signed build records, and prepares a draft release for you to publish. When GitHub has no free runner for a build, `release-retry.yml` starts the missing builds again, up to 5 times.
 - **Dependabot**: suggests updates that are at least two weeks old. CI stays red until you approve the new list with `scripts/check-deps.sh --accept`.
 
 Workflows use only GitHub's own actions, pinned to exact commits.

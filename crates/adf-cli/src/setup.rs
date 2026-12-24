@@ -118,7 +118,8 @@ pub fn configure(args: &Args) -> Res<()> {
                 good += 1;
             }
             // A classic token covers both apps, but you may have only one.
-            Err(e) if !scoped => {
+            // A rate limit says nothing about the token, so do not drop it.
+            Err(e) if !scoped && e.code != Code::RateLimit => {
                 t.say(&format!("{name}: skipped, {}", e.msg));
                 tokens.remove(slot(app, Access::Read));
                 tokens.remove(slot(app, Access::Write));
@@ -195,6 +196,9 @@ pub fn status(args: &Args) -> Res<()> {
     println!("site: {}\nemail: {}\ntoken type: {}", cfg.text("site"), cfg.text("email"), cfg.text("auth"));
     for (app, access, name, _) in SLOTS {
         println!("{name}: {}", if cfg.has(slot(*app, *access)) { "yes" } else { "no" });
+    }
+    for line in crate::limit::describe(cfg.text("site")) {
+        println!("{line}");
     }
     let key = cfg.key_settings();
     match keystore::load(&key) {

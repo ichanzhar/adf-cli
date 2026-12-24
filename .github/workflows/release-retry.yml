@@ -1,0 +1,46 @@
+# GitHub gives up on a job when it finds no runner for about 15 minutes. That
+# happens often with Apple Silicon. This starts the missing jobs of a release
+# again, up to 5 times. Finished builds are kept.
+# It is a separate workflow, because a run cannot restart itself.
+name: Release retry
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  actions: write  # start the failed jobs again
+
+jobs:
+  retry:
+    # Only the first attempt starts this. The loop below follows the others.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+      RETRIES: 5
+    steps:
+      - name: Retry while no runner was free
+        run: |
+          attempt=1
+          while true; do
+            # Ends with the result of this attempt. A failed request is asked again.
+            until result="$(gh api "$RUN" --jq "select(.status == \"completed\" and .run_attempt >= $attempt) | .conclusion")" && [ -n "$result" ]; do
+              sleep 30
+            done
+            echo "attempt $attempt: $result"
+            case "$result" in
+              success) exit 0 ;;
+              failure) ;;
+              *) echo "::notice::the release was stopped, not retrying"; exit 0 ;;
+            esac
+            # A job that had a runner failed for a real reason. Do not hide it.
+            real="$(gh api "$RUN/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and (.runner_id // 0) > 0) | .name')"
+            if [ -n "$real" ]; then echo "::error::not a missing runner, not retrying: $real"; exit 1; fi
+            if [ "$attempt" -gt "$RETRIES" ]; then echo "::error::no runner after $RETRIES retries"; exit 1; fi
+            gh api -X POST "$RUN/rerun-failed-jobs" > /dev/null
+            attempt=$((attempt + 1))
+          done

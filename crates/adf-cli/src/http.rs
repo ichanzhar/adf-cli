@@ -6,6 +6,7 @@
 use crate::config::{slot, Access, App, Config};
 use crate::error::{fail, Code, Fail, Res};
 use crate::keystore;
+use crate::limit;
 use crate::vault::{self, Secret};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -101,6 +102,7 @@ impl Client {
         let mut tries = 0;
         loop {
             tries += 1;
+            limit::check(self.site(), app, access)?;
             let sent = match method {
                 Method::Get => self.agent.get(&url).header("Authorization", auth.as_str()).header("Accept", "application/json").call(),
                 m => {
@@ -123,13 +125,16 @@ impl Client {
                 }
             };
             let status = resp.status().as_u16();
-            let wait = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+            let head = |k: &str| resp.headers().get(k).and_then(|v| v.to_str().ok());
+            let wait = limit::reported(head("retry-after"), head("x-ratelimit-reset").filter(|_| status == 429));
+            if let (429, Some(secs)) = (status, wait) {
+                limit::block(self.site(), app, head("ratelimit-reason"), secs);
+            }
             if repeat && tries < 5 && (status == 429 || (tries < 3 && matches!(status, 502..=504))) {
-                // Retry-After is a minimum; without it, back off 2, 4, 8, 16 s.
+                // The reported time is a minimum; without it, back off 2, 4, 8, 16 s.
                 let secs = wait.unwrap_or(1 << tries);
-                if secs <= 30 {
-                    let jitter = u64::from(vault::random::<1>()[0]) * 2;
-                    std::thread::sleep(Duration::from_secs(secs) + Duration::from_millis(jitter));
+                if secs <= limit::PATIENCE {
+                    std::thread::sleep(Duration::from_secs(secs) + limit::jitter());
                     continue;
                 }
             }
